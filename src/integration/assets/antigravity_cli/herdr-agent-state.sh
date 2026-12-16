@@ -23,7 +23,7 @@ emit_and_exit() {
 [ -n "${HERDR_PANE_ID:-}" ] || emit_and_exit
 command -v python3 >/dev/null 2>&1 || emit_and_exit
 
-python3 -c '
+python3 -I -c '
 import json
 import os
 import socket
