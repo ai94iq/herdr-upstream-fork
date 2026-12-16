@@ -1401,6 +1401,7 @@ fn decode_windows_remote_path(encoded: &str) -> io::Result<String> {
 }
 
 fn apply_noninteractive_ssh_options(command: &mut Command) {
+    crate::platform::configure_background_command(command);
     command
         .arg("-o")
         .arg("BatchMode=yes")
@@ -4518,6 +4519,54 @@ mod tests {
             assert!(args.iter().any(|arg| arg == required), "missing {required}");
         }
         assert_eq!(args.iter().any(|arg| arg == "-F"), ssh.options().is_some());
+    }
+
+    fn production_source() -> &'static str {
+        let source = include_str!("attach.rs");
+        &source[..source
+            .find("#[cfg(test)]\nmod tests {")
+            .expect("test module")]
+    }
+
+    fn function_body<'a>(source: &'a str, name: &str) -> &'a str {
+        let start = source.find(&format!("fn {name}(")).expect("function");
+        let end = ["\n}\n", "\n    }\n"]
+            .iter()
+            .filter_map(|close| source[start..].find(close))
+            .min()
+            .expect("function end");
+        &source[start..start + end]
+    }
+
+    fn enclosing_function(source: &str, at: usize) -> &str {
+        let name_start = source[..at].rfind("fn ").expect("enclosing function") + 3;
+        let name_end = name_start + source[name_start..].find('(').expect("function name");
+        &source[name_start..name_end]
+    }
+
+    /// Background SSH children are spawned by a console-less server on Windows,
+    /// so they must not open console windows. Only interactive builders, which
+    /// run in the user's terminal, may spawn ssh or scp without that setup.
+    #[test]
+    fn noninteractive_ssh_children_have_no_console() {
+        const INTERACTIVE: [&str; 3] = [
+            "authentication_command_with_config",
+            "base_command",
+            "scp_command",
+        ];
+        let source = production_source();
+        assert!(function_body(source, "apply_noninteractive_ssh_options")
+            .contains("crate::platform::configure_background_command"));
+        for program in ["Command::new(\"ssh\")", "Command::new(\"scp\")"] {
+            for (at, _) in source.match_indices(program) {
+                let name = enclosing_function(source, at);
+                assert!(
+                    INTERACTIVE.contains(&name)
+                        || function_body(source, name).contains("apply_noninteractive_ssh_options"),
+                    "{name} spawns {program} without noninteractive options"
+                );
+            }
+        }
     }
 
     #[test]
