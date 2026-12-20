@@ -410,7 +410,7 @@ pub(super) fn layout_fingerprint(snapshot: &SessionSnapshot) -> Option<String> {
     collapsed.sort_unstable();
     value["collapsed_space_keys"] = serde_json::to_value(collapsed).ok()?;
     let bytes = serde_json::to_vec(&value).ok()?;
-    Some(format!("{:x}", Sha256::digest(bytes)))
+    Some(crate::checksum::to_lower_hex(&Sha256::digest(bytes)))
 }
 
 /// Capture pane screen history separately from the structural session snapshot.

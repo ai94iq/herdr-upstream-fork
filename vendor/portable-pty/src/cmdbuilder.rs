@@ -971,12 +971,12 @@ mod tests {
         use winreg::RegValue;
 
         let multi_string = RegValue {
-            bytes: vec![b'a', 0, 0, 0],
+            bytes: vec![b'a', 0, 0, 0].into(),
             vtype: RegType::REG_MULTI_SZ,
         };
         assert!(reg_value_to_string(&multi_string).is_err());
         let malformed_expand_string = RegValue {
-            bytes: vec![b'%', 0, b'P'],
+            bytes: vec![b'%', 0, b'P'].into(),
             vtype: RegType::REG_EXPAND_SZ,
         };
         assert!(reg_value_to_string(&malformed_expand_string).is_err());

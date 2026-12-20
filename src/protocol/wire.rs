@@ -1858,7 +1858,7 @@ mod tests {
 
     fn encoded_sha256(value: &impl Serialize) -> String {
         let encoded = bincode::serde::encode_to_vec(value, bincode::config::standard()).unwrap();
-        format!("{:x}", Sha256::digest(encoded))
+        crate::checksum::to_lower_hex(&Sha256::digest(encoded))
     }
 
     // These digests freeze representative generation-1 bincode payloads. A mismatch

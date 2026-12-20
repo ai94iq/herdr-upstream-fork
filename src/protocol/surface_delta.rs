@@ -493,7 +493,7 @@ mod tests {
         let mut bytes = Vec::new();
         crate::protocol::write_message(&mut bytes, &update).unwrap();
         assert_eq!(
-            format!("{:x}", Sha256::digest(bytes)),
+            crate::checksum::to_lower_hex(&Sha256::digest(bytes)),
             "1effe2cbf998ff334bda9151995b87d54e646a1b90c10d853723d5bc1c8a84bf"
         );
     }

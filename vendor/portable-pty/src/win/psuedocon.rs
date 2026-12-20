@@ -217,7 +217,11 @@ fn verify_bundle_file(root: &Path, relative: &str, expected_hash: &str) -> Resul
         }
         digest.update(&buffer[..read]);
     }
-    let actual_hash = format!("{:x}", digest.finalize());
+    let actual_hash: String = digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     if actual_hash != expected_hash {
         return Err(format!(
             "{} has hash {actual_hash}, expected {expected_hash}",

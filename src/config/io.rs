@@ -107,16 +107,27 @@ fn normalize_utf8_bom(content: &str) -> String {
     }
 
     let mut normalized = content.to_owned();
-    while let Err(error) = normalized.parse::<toml::Value>() {
-        let Some(span) = error.span() else {
+    while let Err(error) = normalized.parse::<toml::Table>() {
+        let Some(bom) = error.span().and_then(|span| bom_at_error(&normalized, span.start)) else {
             break;
         };
-        if normalized.get(span.clone()) != Some("\u{feff}") {
-            break;
-        }
-        normalized.replace_range(span, "");
+        normalized.replace_range(bom, "");
     }
     normalized
+}
+
+/// Byte range of a U+FEFF that starts at, or ends right at, a parse error offset.
+fn bom_at_error(content: &str, offset: usize) -> Option<std::ops::Range<usize>> {
+    const BOM: char = '\u{feff}';
+    let width = BOM.len_utf8();
+    if content.get(offset..)?.starts_with(BOM) {
+        return Some(offset..offset + width);
+    }
+    let start = offset.checked_sub(width)?;
+    content
+        .get(start..offset)
+        .is_some_and(|before| before.starts_with(BOM))
+        .then_some(start..offset)
 }
 
 pub(super) fn read_optional_config(path: &Path) -> std::io::Result<Option<String>> {
@@ -149,7 +160,7 @@ impl Config {
             }
         };
 
-        match deserialize_with_ignored::<Config, _>(toml::Deserializer::new(&content)) {
+        match toml::Deserializer::parse(&content).and_then(deserialize_with_ignored::<Config, _>) {
             Ok((config, ignored_keys)) => {
                 let (unknown_sections, mut diagnostics) =
                     unknown_top_level_sections_from_str(&content);
@@ -264,7 +275,7 @@ pub fn load_live_config() -> Result<LoadedConfig, Vec<String>> {
 
 fn load_live_config_from_str(content: &str) -> Result<LoadedConfig, Vec<String>> {
     let value = content
-        .parse::<toml::Value>()
+        .parse::<toml::Table>().map(toml::Value::Table)
         .map_err(|err| vec![format!("config parse error: {err}; keeping current config")])?;
     let table = value.as_table().ok_or_else(|| {
         vec![
@@ -386,7 +397,7 @@ fn load_live_config_from_str(content: &str) -> Result<LoadedConfig, Vec<String>>
 }
 
 fn unknown_top_level_sections_from_str(content: &str) -> (Vec<String>, Vec<String>) {
-    let Ok(value) = content.parse::<toml::Value>() else {
+    let Ok(value) = content.parse::<toml::Table>().map(toml::Value::Table) else {
         return (Vec::new(), Vec::new());
     };
     let Some(table) = value.as_table() else {
@@ -1216,27 +1227,27 @@ mouse_capture = false
             normalized,
             "onboarding = false\n[terminal]\ndefault_shell = \"pwsh.exe\"\n"
         );
-        assert!(normalized.parse::<toml::Value>().is_ok());
+        assert!(normalized.parse::<toml::Table>().map(toml::Value::Table).is_ok());
     }
 
     #[test]
     fn normalize_utf8_bom_preserves_boms_in_multiline_basic_strings() {
         let content = "[theme]\nname = \"\"\"\nfirst\n\u{feff}second\n\"\"\"\n";
-        assert!(content.parse::<toml::Value>().is_ok());
+        assert!(content.parse::<toml::Table>().map(toml::Value::Table).is_ok());
         assert_eq!(normalize_utf8_bom(content), content);
     }
 
     #[test]
     fn normalize_utf8_bom_preserves_boms_in_multiline_literal_strings() {
         let content = "[theme]\nname = '''\nfirst\n\u{feff}second\n'''\n";
-        assert!(content.parse::<toml::Value>().is_ok());
+        assert!(content.parse::<toml::Table>().map(toml::Value::Table).is_ok());
         assert_eq!(normalize_utf8_bom(content), content);
     }
 
     #[test]
     fn normalize_utf8_bom_preserves_string_boms_despite_other_errors() {
         let content = "[theme]\nname = \"\"\"\nfirst\n\u{feff}second\n\"\"\"\nbroken = \n";
-        assert!(content.parse::<toml::Value>().is_err());
+        assert!(content.parse::<toml::Table>().map(toml::Value::Table).is_err());
         assert_eq!(normalize_utf8_bom(content), content);
     }
 
