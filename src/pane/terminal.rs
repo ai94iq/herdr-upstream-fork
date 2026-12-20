@@ -5930,18 +5930,18 @@ mod tests {
 
         let backend = ratatui::backend::TestBackend::new(20, 1);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
-        terminal
+        let frame = terminal
             .draw(|frame| pane.render(frame, Rect::new(0, 0, 20, 1), false))
             .unwrap();
-        let buffer = terminal.backend().buffer();
+        let host_writes = ratatui::buffer::Buffer::empty(frame.area).diff(frame.buffer);
 
-        assert_eq!(buffer[(0, 0)].symbol(), "ｶ\u{ff9e}");
-        assert_eq!(
-            buffer[(1, 0)].symbol(),
-            "",
-            "wide spacer tail must stay empty so the host terminal does not overwrite the voiced kana"
+        assert_eq!(frame.buffer[(0, 0)].symbol(), "ｶ\u{ff9e}");
+        assert_eq!(frame.buffer[(1, 0)].symbol(), "");
+        assert!(
+            host_writes.iter().all(|(x, y, _)| (*x, *y) != (1, 0)),
+            "the host terminal must never get a write on the voiced kana tail"
         );
-        assert_eq!(buffer[(2, 0)].symbol(), "Z");
+        assert_eq!(frame.buffer[(2, 0)].symbol(), "Z");
     }
 
     #[test]
