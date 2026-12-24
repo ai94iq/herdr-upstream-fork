@@ -1703,6 +1703,15 @@ mod tests {
 
     #[tokio::test]
     async fn agent_explain_evaluates_with_server_manifest_cache() {
+        let _guard = crate::config::test_config_env_lock().lock().unwrap();
+        let manifest_dirs = ["XDG_CONFIG_HOME", "XDG_STATE_HOME"];
+        let previous = manifest_dirs.map(std::env::var_os);
+        let base = std::env::temp_dir().join(format!("herdr-agent-explain-{}", std::process::id()));
+        for name in manifest_dirs {
+            std::env::set_var(name, base.join(name));
+        }
+        crate::detect::manifest::reload_manifests();
+
         let (_api_tx, api_rx) = tokio::sync::mpsc::unbounded_channel();
         let mut app = App::new(
             &crate::config::Config::default(),
@@ -1737,6 +1746,13 @@ mod tests {
             }),
         });
         let response: serde_json::Value = serde_json::from_str(&response).unwrap();
+        for (name, value) in manifest_dirs.into_iter().zip(previous) {
+            match value {
+                Some(value) => std::env::set_var(name, value),
+                None => std::env::remove_var(name),
+            }
+        }
+        crate::detect::manifest::reload_manifests();
 
         assert_eq!(response["result"]["type"], "agent_explain");
         assert_eq!(response["result"]["explain"]["state"], "blocked");
