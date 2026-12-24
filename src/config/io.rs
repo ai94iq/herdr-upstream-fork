@@ -108,7 +108,10 @@ fn normalize_utf8_bom(content: &str) -> String {
 
     let mut normalized = content.to_owned();
     while let Err(error) = normalized.parse::<toml::Table>() {
-        let Some(bom) = error.span().and_then(|span| bom_at_error(&normalized, span.start)) else {
+        let Some(bom) = error
+            .span()
+            .and_then(|span| bom_at_error(&normalized, span.start))
+        else {
             break;
         };
         normalized.replace_range(bom, "");
@@ -275,7 +278,8 @@ pub fn load_live_config() -> Result<LoadedConfig, Vec<String>> {
 
 fn load_live_config_from_str(content: &str) -> Result<LoadedConfig, Vec<String>> {
     let value = content
-        .parse::<toml::Table>().map(toml::Value::Table)
+        .parse::<toml::Table>()
+        .map(toml::Value::Table)
         .map_err(|err| vec![format!("config parse error: {err}; keeping current config")])?;
     let table = value.as_table().ok_or_else(|| {
         vec![
@@ -1227,27 +1231,39 @@ mouse_capture = false
             normalized,
             "onboarding = false\n[terminal]\ndefault_shell = \"pwsh.exe\"\n"
         );
-        assert!(normalized.parse::<toml::Table>().map(toml::Value::Table).is_ok());
+        assert!(normalized
+            .parse::<toml::Table>()
+            .map(toml::Value::Table)
+            .is_ok());
     }
 
     #[test]
     fn normalize_utf8_bom_preserves_boms_in_multiline_basic_strings() {
         let content = "[theme]\nname = \"\"\"\nfirst\n\u{feff}second\n\"\"\"\n";
-        assert!(content.parse::<toml::Table>().map(toml::Value::Table).is_ok());
+        assert!(content
+            .parse::<toml::Table>()
+            .map(toml::Value::Table)
+            .is_ok());
         assert_eq!(normalize_utf8_bom(content), content);
     }
 
     #[test]
     fn normalize_utf8_bom_preserves_boms_in_multiline_literal_strings() {
         let content = "[theme]\nname = '''\nfirst\n\u{feff}second\n'''\n";
-        assert!(content.parse::<toml::Table>().map(toml::Value::Table).is_ok());
+        assert!(content
+            .parse::<toml::Table>()
+            .map(toml::Value::Table)
+            .is_ok());
         assert_eq!(normalize_utf8_bom(content), content);
     }
 
     #[test]
     fn normalize_utf8_bom_preserves_string_boms_despite_other_errors() {
         let content = "[theme]\nname = \"\"\"\nfirst\n\u{feff}second\n\"\"\"\nbroken = \n";
-        assert!(content.parse::<toml::Table>().map(toml::Value::Table).is_err());
+        assert!(content
+            .parse::<toml::Table>()
+            .map(toml::Value::Table)
+            .is_err());
         assert_eq!(normalize_utf8_bom(content), content);
     }
 

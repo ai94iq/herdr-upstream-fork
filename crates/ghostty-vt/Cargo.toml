@@ -8,7 +8,11 @@ repository = "https://github.com/herdrdev/herdr"
 publish = false
 
 [dependencies]
-base64 = "0.23.1"
-libc = "0.2"
 png = "0.18.1"
 tracing = "0.1.44"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+base64 = "0.23.1"
