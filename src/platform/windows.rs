@@ -522,7 +522,7 @@ pub(crate) fn create_config_temporary(
             .create_new(true)
             .open(path);
     }
-    use interprocess::os::windows::security_descriptor::AsSecurityDescriptorExt as _;
+    use interprocess::os::windows::security_descriptor::AsSecurityDescriptor as _;
     use windows_sys::Win32::{
         Foundation::GENERIC_WRITE,
         Storage::FileSystem::{
@@ -531,12 +531,11 @@ pub(crate) fn create_config_temporary(
         },
     };
     let descriptor = user_security_descriptor("GA", "")?;
-    let mut attributes = SECURITY_ATTRIBUTES {
+    let attributes = SECURITY_ATTRIBUTES {
         nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-        lpSecurityDescriptor: null_mut(),
+        lpSecurityDescriptor: descriptor.as_sd().cast_mut(),
         bInheritHandle: 0,
     };
-    descriptor.write_to_security_attributes(&mut attributes);
     let path = extended_length_path(path)?;
     let handle = unsafe {
         CreateFileW(
@@ -952,19 +951,18 @@ pub(crate) fn create_remote_ssh_config_file(
 
 pub(crate) fn create_remote_private_dir(path: &std::path::Path) -> std::io::Result<()> {
     use interprocess::os::windows::security_descriptor::{
-        AsSecurityDescriptorExt as _, SecurityDescriptor,
+        AsSecurityDescriptor as _, SecurityDescriptor,
     };
     use widestring::U16CString;
 
     let sddl = U16CString::from_str("D:P(A;OICI;GA;;;SY)(A;OICI;GA;;;OW)")
         .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidInput, err))?;
     let security_descriptor = SecurityDescriptor::deserialize(&sddl)?;
-    let mut security_attributes = SECURITY_ATTRIBUTES {
+    let security_attributes = SECURITY_ATTRIBUTES {
         nLength: u32::try_from(size_of::<SECURITY_ATTRIBUTES>()).unwrap_or(u32::MAX),
-        lpSecurityDescriptor: null_mut(),
+        lpSecurityDescriptor: security_descriptor.as_sd().cast_mut(),
         bInheritHandle: 0,
     };
-    security_descriptor.write_to_security_attributes(&mut security_attributes);
     let path = extended_length_path(path)?;
     if unsafe { CreateDirectoryW(path.as_ptr(), &security_attributes) } != 0 {
         Ok(())
@@ -2748,8 +2746,10 @@ fn read_process_command_line(process: HANDLE) -> Option<String> {
         return None;
     }
     let units = buffer[string_offset..string_offset + length]
-        .chunks_exact(2)
-        .map(|unit| u16::from_ne_bytes([unit[0], unit[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|unit| u16::from_ne_bytes(*unit))
         .collect::<Vec<_>>();
     String::from_utf16(&units)
         .ok()
@@ -2993,8 +2993,10 @@ fn read_clipboard_unicode_text() -> Option<String> {
             }
             let bytes = clipboard_global_bytes(CF_UNICODETEXT as u32, MAX_CLIPBOARD_TEXT_BYTES)?;
             let units = bytes
-                .chunks_exact(2)
-                .map(|pair| u16::from_ne_bytes([pair[0], pair[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_ne_bytes(*pair))
                 .take_while(|unit| *unit != 0);
             return String::from_utf16(&units.collect::<Vec<_>>()).ok();
         }
@@ -4010,8 +4012,10 @@ mod tests {
             .decode(encoded)
             .unwrap();
         let utf16 = bytes
-            .chunks_exact(2)
-            .map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|chunk| u16::from_le_bytes(*chunk))
             .collect::<Vec<_>>();
         assert_eq!(
             String::from_utf16(&utf16).unwrap(),
