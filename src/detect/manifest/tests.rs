@@ -907,3 +907,61 @@ contains = ["active"]
 "#;
     assert!(parse_manifest(manifest).is_err());
 }
+
+fn claude_state(name: &str, screen: &str) -> AgentState {
+    with_manifest_dirs(name, || explain(Agent::Claude, screen).state)
+}
+
+const WAITING: &str = "✻ Waiting for 2 background agents to finish\n";
+const RULE: &str = "────────────────────────\n";
+const NAMED_RULE: &str = "──────────── my-session ──\n";
+
+#[test]
+fn claude_multi_select_footers_report_blocked() {
+    for footer in [
+        "↑/↓ to navigate · space to toggle · esc to cancel",
+        "↑↓ to navigate · space to toggle · esc to cancel",
+        "↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel",
+    ] {
+        let form = format!("{WAITING}{RULE}Pick some\n❯ 1. [ ] One\n  2. [ ] Two\n{footer}\n");
+        for screen in [form.clone(), format!("{form}{NAMED_RULE}")] {
+            assert_eq!(
+                claude_state("claude-multi-select", &screen),
+                AgentState::Blocked,
+                "{screen}"
+            );
+        }
+    }
+}
+
+#[test]
+fn claude_permission_prompts_block_while_background_agents_run() {
+    for question in [
+        "Do you want to proceed?",
+        "Do you want to make this edit to a.rs?",
+        "Do you want to create notes.md?",
+    ] {
+        let prompt = format!(" {question}\n ❯ 1. Yes\n   2. No\n Esc to cancel\n");
+        for screen in [
+            format!("{WAITING}{RULE}a.rs\n{RULE}{prompt}"),
+            format!("{WAITING}{RULE}{prompt}{NAMED_RULE}"),
+        ] {
+            assert_eq!(
+                claude_state("claude-background-permission", &screen),
+                AgentState::Blocked,
+                "{screen}"
+            );
+        }
+    }
+}
+
+#[test]
+fn claude_answered_permission_prompt_in_scrollback_does_not_block() {
+    let screen = format!(
+        " Do you want to proceed?\n ❯ 1. Yes\n   2. No\n Esc to cancel\n{WAITING}{RULE}❯ \n{RULE}"
+    );
+    assert_eq!(
+        claude_state("claude-stale-permission", &screen),
+        AgentState::Working
+    );
+}
